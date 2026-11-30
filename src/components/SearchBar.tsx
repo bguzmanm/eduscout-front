@@ -12,7 +12,7 @@ let pendingQuery: string | null = null;
 
 export default function SearchBar({
   defaultValue = '',
-  placeholder = 'Buscar ofertas por título...',
+  placeholder = 'Buscar ofertas por título, institución o palabra clave...',
 }: SearchBarProps) {
   const [value, setValue] = useState(
     pendingQuery ?? defaultValue ?? '',
