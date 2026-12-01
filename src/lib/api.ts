@@ -90,8 +90,11 @@ export async function getJobs(params: {
   if (params.jobType) searchParams.set('jobType', params.jobType);
   if (params.category) searchParams.set('category', params.category);
 
+  // El listado/búsqueda se sirve siempre fresco: si el backend cambia (nuevo
+  // scrapeo o deploy), una búsqueda recién hecha no debe quedar con el
+  // resultado vacío de la caché durante una hora.
   const res = await fetch(`${API_BASE}/api/jobs?${searchParams.toString()}`, {
-    next: { revalidate: PUBLIC_REVALIDATE },
+    cache: 'no-store',
   });
   return unwrap<PaginatedResponse<Job>>(res);
 }
