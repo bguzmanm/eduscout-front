@@ -82,7 +82,8 @@ export default function AlertsPanel({ token }: { token: string }) {
     setCreating(true);
     try {
       const keywords = keywordsText
-        .split(',')
+        .split(/[,\n]+/)
+        .flatMap((part) => part.trim().split(/\s+/))
         .map((k) => k.trim())
         .filter(Boolean)
         .slice(0, MAX_FREE_KEYWORDS);
@@ -220,10 +221,10 @@ export default function AlertsPanel({ token }: { token: string }) {
               value={keywordsText}
               onChange={(e) => setKeywordsText(e.target.value)}
               className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
-              placeholder="profesor, historia, ciencias (separadas por coma)"
+              placeholder="profesor historia ciencias"
             />
             <p className="text-xs text-piedra mt-1">
-              Máximo {MAX_FREE_KEYWORDS} palabras clave.
+              Separa por espacio o coma. Máximo {MAX_FREE_KEYWORDS} palabras clave; se avisa si aparece cualquiera.
             </p>
           </div>
 
