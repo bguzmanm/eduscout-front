@@ -9,6 +9,13 @@ import JsonLd from '@/components/JsonLd';
 import DOMPurify from 'isomorphic-dompurify';
 import type { Metadata } from 'next';
 import { SITE_URL } from '@/lib/site';
+import { toPostalCode } from '@/lib/chile-postal-codes';
+import {
+  isRemoteJob,
+  toAddressLocality,
+  toEmploymentType,
+  toStreetAddress,
+} from '@/lib/job-location';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -28,17 +35,6 @@ function jobDescription(job: Job): string {
   if (raw) return truncate(raw);
   const parts = [job.company, job.location, job.jobType].filter(Boolean).join(' · ');
   return parts || `Oferta de ${job.sourceName} recopilada por EduScout.`;
-}
-
-function toEmploymentType(jobType: string | null): string | undefined {
-  if (!jobType) return undefined;
-  const value = jobType.toLowerCase();
-  if (value.includes('completa') || value.includes('full')) return 'FULL_TIME';
-  if (value.includes('media') || value.includes('parcial') || value.includes('part'))
-    return 'PART_TIME';
-  if (value.includes('reemplazo') || value.includes('temporal')) return 'TEMPORARY';
-  if (value.includes('hora')) return 'PER_DIEM';
-  return undefined;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -62,13 +58,6 @@ function toValidThrough(job: Job): string {
   const published = job.publishedAt ? new Date(job.publishedAt) : new Date();
   const base = Number.isNaN(published.getTime()) ? new Date() : published;
   return new Date(base.getTime() + 30 * DAY_MS).toISOString();
-}
-
-/** "Providencia, Metropolitana" → "Providencia" (comuna). */
-function toAddressLocality(location: string | null): string | undefined {
-  if (!location) return undefined;
-  const locality = location.split(',')[0]?.trim();
-  return locality || undefined;
 }
 
 /**
@@ -173,6 +162,13 @@ export default async function OfertaDetailPage({ params, searchParams }: Props) 
 
   const employmentType = toEmploymentType(job.jobType);
   const addressLocality = toAddressLocality(job.location);
+  const streetAddress = toStreetAddress(job.streetAddress);
+  const postalCode = toPostalCode(job.postalCode, addressLocality ?? null);
+  const remote = isRemoteJob(job.location, job.jobType);
+  // En teletrabajo puro el nombre de la ubicación ("A distancia") no es una
+  // dirección: solo se emite jobLocation si hay una ciudad/calle real.
+  const hasPostalAddress =
+    !remote || Boolean(streetAddress || addressLocality);
   const salaryMin = parseSalaryMin(job.salaryRange);
 
   // Google rechaza JobPosting de ofertas cerradas. Las vencidas se desactivan
@@ -201,17 +197,31 @@ export default async function OfertaDetailPage({ params, searchParams }: Props) 
               '@type': 'Organization',
               name: job.company ?? job.sourceName,
             },
-            jobLocation: {
-              '@type': 'Place',
-              ...(job.location ? { name: job.location } : {}),
-              address: {
-                '@type': 'PostalAddress',
-                ...(addressLocality ? { addressLocality } : {}),
-                ...(job.region ? { addressRegion: job.region } : {}),
-                ...(job.postalCode ? { postalCode: job.postalCode } : {}),
-                addressCountry: 'CL',
-              },
-            },
+            ...(hasPostalAddress
+              ? {
+                  jobLocation: {
+                    '@type': 'Place',
+                    ...(job.location ? { name: job.location } : {}),
+                    address: {
+                      '@type': 'PostalAddress',
+                      ...(streetAddress ? { streetAddress } : {}),
+                      ...(addressLocality ? { addressLocality } : {}),
+                      ...(job.region ? { addressRegion: job.region } : {}),
+                      ...(postalCode ? { postalCode } : {}),
+                      addressCountry: 'CL',
+                    },
+                  },
+                }
+              : {}),
+            ...(remote
+              ? {
+                  jobLocationType: 'TELECOMMUTE',
+                  applicantLocationRequirements: {
+                    '@type': 'Country',
+                    name: 'Chile',
+                  },
+                }
+              : {}),
             ...(salaryMin
               ? {
                   baseSalary: {
