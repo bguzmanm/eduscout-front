@@ -1,5 +1,5 @@
 import { getJob, type Job } from '@/lib/api';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { MapPin, Clock, Calendar, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import SourceLogo from '@/components/SourceLogo';
@@ -95,17 +95,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!job) return {};
 
   const description = jobDescription(job);
+  const canonicalId =
+    job.canonicalJobId && job.isActive ? job.canonicalJobId : job.id;
   return {
     title: job.title,
     description,
     alternates: {
-      canonical: `/ofertas/${job.id}`,
+      canonical: `/ofertas/${canonicalId}`,
     },
     openGraph: {
       type: 'article',
       title: job.title,
       description,
-      url: `${SITE_URL}/ofertas/${job.id}`,
+      url: `${SITE_URL}/ofertas/${canonicalId}`,
       images: ['/opengraph-image'],
     },
   };
@@ -156,6 +158,10 @@ export default async function OfertaDetailPage({ params, searchParams }: Props) 
 
   if (!job) {
     notFound();
+  }
+
+  if (job.canonicalJobId && job.isActive) {
+    redirect(`/ofertas/${job.canonicalJobId}`);
   }
 
   const backUrl = from?.startsWith('/ofertas') ? from : '/ofertas';
