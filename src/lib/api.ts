@@ -39,6 +39,7 @@ export interface Job {
   publishedAt: string | null;
   deadline: string | null;
   applyUrl: string;
+  canonicalJobId: number | null;
   isActive: boolean;
   scrapedAt: string;
   createdAt: string;
@@ -159,6 +160,7 @@ export interface ScrapingRun {
   totalErrors: number;
   durationMs: number | null;
   perSource: ScrapingRunSource[] | null;
+  healthIssues?: string[];
   createdAt: string;
 }
 
@@ -332,6 +334,9 @@ export interface CandidateProfile {
   name: string;
   email: string;
   phone: string | null;
+  emailVerified: boolean;
+  emailSuppressed?: boolean;
+  digestFrequency: 'instant' | 'weekly';
   cv: CandidateCv;
   notifications: CandidateNotifications;
   createdAt: string;
@@ -455,6 +460,7 @@ export function updateCandidateMe(
     phone?: string;
     notifyByEmail?: boolean;
     notifyByTelegram?: boolean;
+    digestFrequency?: 'instant' | 'weekly';
   },
 ): Promise<CandidateProfile> {
   return candidateRequest<CandidateProfile>('/api/candidates/me', {
@@ -462,6 +468,35 @@ export function updateCandidateMe(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   }, token);
+}
+
+export function verifyCandidateEmail(
+  token: string,
+): Promise<{ message: string }> {
+  return candidateRequest<{ message: string }>('/api/candidates/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+}
+
+export function resendVerificationEmail(
+  token: string,
+): Promise<{ message: string }> {
+  return candidateRequest<{ message: string }>(
+    '/api/candidates/me/verify-email/resend',
+    { method: 'POST' },
+    token,
+  );
+}
+
+export function unsubscribeCandidateEmail(
+  token: string,
+): Promise<{ message: string }> {
+  return candidateRequest<{ message: string }>(
+    `/api/candidates/unsubscribe/${encodeURIComponent(token)}`,
+    { method: 'POST' },
+  );
 }
 
 export function createTelegramLink(

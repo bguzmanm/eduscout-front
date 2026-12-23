@@ -25,6 +25,7 @@ import {
   getCandidateToken,
   loginCandidate,
   registerCandidate,
+  resendVerificationEmail,
   setCandidateToken,
   unlinkTelegram,
   updateCandidateMe,
@@ -113,6 +114,11 @@ export default function PerfilPage() {
 
   const [notifyEmail, setNotifyEmail] = useState(true);
   const [notifyTelegram, setNotifyTelegram] = useState(false);
+  const [digestFrequency, setDigestFrequency] = useState<'instant' | 'weekly'>(
+    'instant',
+  );
+  const [verifyLoading, setVerifyLoading] = useState(false);
+  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
   const [notifyLoading, setNotifyLoading] = useState(false);
   const [notifyMessage, setNotifyMessage] = useState<string | null>(null);
   const [telegramLoading, setTelegramLoading] = useState(false);
@@ -155,6 +161,7 @@ export default function PerfilPage() {
           setPhone(me.phone ?? '');
           setNotifyEmail(me.notifications?.email ?? true);
           setNotifyTelegram(me.notifications?.telegram ?? false);
+          setDigestFrequency(me.digestFrequency ?? 'instant');
         }
       } catch {
         if (!cancelled) {
@@ -233,6 +240,22 @@ export default function PerfilPage() {
     setProfile(updated);
     setNotifyEmail(updated.notifications?.email ?? true);
     setNotifyTelegram(updated.notifications?.telegram ?? false);
+    setDigestFrequency(updated.digestFrequency ?? 'instant');
+  }
+
+  async function handleResendVerification() {
+    const t = getCandidateToken();
+    if (!t) return;
+    setVerifyLoading(true);
+    setVerifyMessage(null);
+    try {
+      const result = await resendVerificationEmail(t);
+      setVerifyMessage(result.message);
+    } catch (err) {
+      setVerifyMessage((err as Error).message);
+    } finally {
+      setVerifyLoading(false);
+    }
   }
 
   async function handleSaveNotifications() {
@@ -244,6 +267,7 @@ export default function PerfilPage() {
       const updated = await updateCandidateMe(t, {
         notifyByEmail: notifyEmail,
         notifyByTelegram: notifyTelegram,
+        digestFrequency,
       });
       applyProfile(updated);
       setNotifyMessage('Preferencias de notificación guardadas.');
@@ -571,6 +595,34 @@ export default function PerfilPage() {
           </div>
         ) : (
           <div className="space-y-6">
+            {profile.emailVerified === false && (
+              <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-5">
+                <p className="text-sm font-semibold text-azul">
+                  Confirma tu correo electrónico
+                </p>
+                <p className="text-sm text-piedra mt-1">
+                  Te enviamos un enlace a {profile.email}. Debes verificarlo
+                  para poder activar alertas y recibir avisos.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 mt-3">
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={verifyLoading}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-white bg-azul rounded-lg hover:bg-marino transition-colors disabled:opacity-60"
+                  >
+                    {verifyLoading && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    Reenviar correo
+                  </button>
+                  {verifyMessage && (
+                    <p className="text-xs text-piedra">{verifyMessage}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div
               className="flex rounded-lg bg-tiza/40 p-1 w-fit"
               role="tablist"
@@ -692,8 +744,18 @@ export default function PerfilPage() {
                             Correo electrónico
                           </p>
                           <p className="text-xs text-piedra mt-0.5">
-                            Te enviamos un resumen a {profile.email}.
+                            Te enviamos un resumen a {profile.email} ·{' '}
+                            {profile.emailVerified
+                              ? 'correo verificado'
+                              : 'correo pendiente de verificar'}.
                           </p>
+                          {profile.emailSuppressed && (
+                            <p className="text-xs text-amber-800 mt-1">
+                              Los envíos se pausaron tras un rebote de entrega.
+                              Activa el interruptor y guarda tus preferencias
+                              para reintentar.
+                            </p>
+                          )}
                         </div>
                       </div>
                       <button
@@ -808,6 +870,38 @@ export default function PerfilPage() {
                       {telegramMessage.text}
                     </p>
                   )}
+
+                  <div className="border-t border-tiza/60 pt-4 mt-4">
+                    <label
+                      htmlFor="digest-frequency"
+                      className="block text-sm font-medium text-azul mb-1"
+                    >
+                      Frecuencia del resumen por correo
+                    </label>
+                    <select
+                      id="digest-frequency"
+                      value={digestFrequency}
+                      onChange={(e) => {
+                        setDigestFrequency(
+                          e.target.value === 'weekly' ? 'weekly' : 'instant',
+                        );
+                        setNotifyMessage(null);
+                      }}
+                      className="w-full sm:w-auto px-3 py-2 border border-tiza rounded-lg bg-white text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50"
+                    >
+                      <option value="instant">
+                        Al instante (en cada actualización de ofertas)
+                      </option>
+                      <option value="weekly">
+                        Resumen semanal (lunes por la mañana)
+                      </option>
+                    </select>
+                    <p className="text-xs text-piedra mt-1.5">
+                      Si solo usas Telegram, sus avisos llegan al instante. Si
+                      tienes correo y Telegram activos en semanal, ambos se
+                      envían el lunes.
+                    </p>
+                  </div>
 
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3 mt-5">
                     <button
