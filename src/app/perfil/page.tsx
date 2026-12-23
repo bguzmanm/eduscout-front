@@ -337,10 +337,11 @@ export default function PerfilPage() {
     setPwLoading(true);
     setPwMessage(null);
     try {
-      await changeCandidatePassword(t, {
+      const result = await changeCandidatePassword(t, {
         currentPassword: pwCurrent,
         newPassword: pwNew,
       });
+      setCandidateToken(result.token);
       setPwCurrent('');
       setPwNew('');
       setPwConfirm('');

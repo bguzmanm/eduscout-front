@@ -485,10 +485,8 @@ export function unlinkTelegram(token: string): Promise<{ message: string }> {
 export function changeCandidatePassword(
   token: string,
   data: { currentPassword: string; newPassword: string },
-): Promise<{ message: string }> {
-  return candidateRequest<{ message: string }>(
-    '/api/candidates/me/password',
-    {
+): Promise<{ message: string; token: string }> {
+  return candidateRequest('/api/candidates/me/password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
