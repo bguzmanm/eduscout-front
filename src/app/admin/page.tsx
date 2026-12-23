@@ -1266,6 +1266,19 @@ export default function AdminPage() {
                   </div>
                 </div>
 
+                {report.healthIssues && report.healthIssues.length > 0 && (
+                  <div className="mx-5 mt-4 bg-yellow-50 border border-yellow-200 text-yellow-900 text-sm rounded-lg px-4 py-3">
+                    <p className="font-semibold mb-1">
+                      Alertas de salud del scraping
+                    </p>
+                    <ul className="list-disc pl-5 space-y-0.5 text-xs">
+                      {report.healthIssues.map((issue, index) => (
+                        <li key={index}>{issue}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 <div className="divide-y divide-tiza/60">
                   {(report.perSource ?? []).map((source) => (
                     <div key={source.slug} className="px-5 py-3.5">
