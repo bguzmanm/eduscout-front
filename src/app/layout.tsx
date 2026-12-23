@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import localFont from "next/font/local";
 import Navbar from "@/components/Navbar";
 import RibbonBadge from "@/components/RibbonBadge";
@@ -69,11 +70,17 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // El proxy pone un nonce nuevo por request en la CSP. Leer headers() obliga a
+  // renderizar por request, para que Next.js aplique el nonce también en las
+  // páginas que antes eran estáticas (sus scripts inline quedan bloqueados si
+  // no lo llevan). Los datos de la API mantienen su caché con `revalidate`.
+  await headers();
+
   return (
     <html lang="es">
       <body

@@ -5,32 +5,66 @@ const ADMIN_COOKIE = 'eduscout_admin_session';
 const CANDIDATE_COOKIE = 'eduscout_candidate_session';
 
 export const config = {
-  matcher: ['/admin/:path*', '/alertas/:path*'],
+  // Todas las páginas (excepto API y estáticos) pasan por aquí para recibir la
+  // CSP con un nonce nuevo por request.
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
 };
+
+function buildCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV === 'development';
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https:",
+    "font-src 'self'",
+    `connect-src 'self'${isDev ? ' ws: wss:' : ''}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
+/** Respuesta que renderiza la página con un nonce nuevo en la CSP. */
+function renderWithNonce(request: NextRequest): NextResponse {
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const csp = buildCsp(nonce);
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  response.headers.set('Content-Security-Policy', csp);
+  return response;
+}
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith('/alertas')) {
     const token = request.cookies.get(CANDIDATE_COOKIE)?.value;
-    if (!token) {
-      return NextResponse.redirect(new URL('/perfil', request.url));
-    }
-    return NextResponse.next();
+    return token
+      ? renderWithNonce(request)
+      : NextResponse.redirect(new URL('/perfil', request.url));
   }
 
   if (pathname === '/admin/login') {
     const token = request.cookies.get(ADMIN_COOKIE)?.value;
-    if (token) {
-      return NextResponse.redirect(new URL('/admin', request.url));
-    }
-    return NextResponse.next();
+    return token
+      ? NextResponse.redirect(new URL('/admin', request.url))
+      : renderWithNonce(request);
   }
 
-  const token = request.cookies.get(ADMIN_COOKIE)?.value;
-  if (!token) {
-    return NextResponse.redirect(new URL('/admin/login', request.url));
+  if (pathname.startsWith('/admin')) {
+    const token = request.cookies.get(ADMIN_COOKIE)?.value;
+    return token
+      ? renderWithNonce(request)
+      : NextResponse.redirect(new URL('/admin/login', request.url));
   }
 
-  return NextResponse.next();
+  return renderWithNonce(request);
 }
