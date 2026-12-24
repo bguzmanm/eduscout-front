@@ -390,13 +390,21 @@ export function getCandidateToken(): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+export const CANDIDATE_AUTH_EVENT = 'eduscout-auth-change';
+
+function notifyCandidateAuthChange(): void {
+  window.dispatchEvent(new Event(CANDIDATE_AUTH_EVENT));
+}
+
 export function setCandidateToken(token: string): void {
   const secure = location.protocol === 'https:' || location.hostname === 'localhost';
   document.cookie = `${CANDIDATE_COOKIE}=${encodeURIComponent(token)}; path=/; max-age=604800; samesite=strict${secure ? '; Secure' : ''}`;
+  notifyCandidateAuthChange();
 }
 
 export function clearCandidateToken(): void {
   document.cookie = `${CANDIDATE_COOKIE}=; path=/; max-age=0; samesite=strict`;
+  notifyCandidateAuthChange();
 }
 
 async function candidateRequest<T>(

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import { Settings } from 'lucide-react';
 
 export default function Footer() {
   return (
@@ -75,7 +76,20 @@ export default function Footer() {
 
         <div className="mt-12 pt-8 border-t border-tiza flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-piedra">
           <p>© 2026 EduScout</p>
-          <p>Desarrollado por <a href="https://bgm-solutions.cl">bgm-solutions</a></p>
+          <div className="flex items-center gap-4">
+            <p>
+              Desarrollado por{' '}
+              <a href="https://bgm-solutions.cl">bgm-solutions</a>
+            </p>
+            <Link
+              href="/admin"
+              prefetch={false}
+              className="inline-flex items-center gap-1 hover:text-azul transition-colors"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              Admin
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

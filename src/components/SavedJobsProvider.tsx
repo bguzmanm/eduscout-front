@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { getCandidateToken, getSavedJobIds, saveJob, unsaveJob } from '@/lib/api';
+import { CANDIDATE_AUTH_EVENT, getCandidateToken, getSavedJobIds, saveJob, unsaveJob } from '@/lib/api';
 
 interface SavedJobsContextValue {
   ready: boolean;
@@ -56,6 +56,12 @@ export function SavedJobsProvider({ children }: { children: React.ReactNode }) {
     if (getCandidateToken() === hydratedToken.current) return;
     void hydrate();
   }, [pathname, ready, hydrate]);
+
+  useEffect(() => {
+    const sync = () => void hydrate();
+    window.addEventListener(CANDIDATE_AUTH_EVENT, sync);
+    return () => window.removeEventListener(CANDIDATE_AUTH_EVENT, sync);
+  }, [hydrate]);
 
   const isSaved = useCallback((jobId: number) => ids.has(jobId), [ids]);
 
