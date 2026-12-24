@@ -37,6 +37,10 @@ jobs:
           # duplicar tiempo de build bajo QEMU.
           platforms: linux/amd64
           push: true
+          # Client ID público de Google OAuth horneado en el bundle. Se define
+          # como repo variable (Settings → Secrets and variables → Actions).
+          build-args: |
+            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
           tags: |
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ github.sha }}
