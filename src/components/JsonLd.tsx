@@ -11,6 +11,7 @@ export default async function JsonLd({
     <script
       type="application/ld+json"
       nonce={nonce}
+      suppressHydrationWarning
       dangerouslySetInnerHTML={{ __html: json }}
     />
   );

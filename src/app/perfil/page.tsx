@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useSyncExternalStore, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useSyncExternalStore, useState } from 'react';
 import Link from 'next/link';
 import {
   User,
@@ -14,6 +14,7 @@ import {
   Download,
   KeyRound,
   Send,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   CandidateProfile,
@@ -23,8 +24,10 @@ import {
   downloadCandidateCv,
   getCandidateMe,
   getCandidateToken,
+  googleLoginCandidate,
   loginCandidate,
   registerCandidate,
+  requestCandidateMagicLink,
   resendVerificationEmail,
   setCandidateToken,
   unlinkTelegram,
@@ -33,6 +36,7 @@ import {
 } from '@/lib/api';
 import { getAttribution } from '@/lib/attribution';
 import AlertsPanel from '@/components/AlertsPanel';
+import GoogleSignInButton from '@/components/GoogleSignInButton';
 import SavedJobsPanel from '@/components/SavedJobsPanel';
 
 type AuthMode = 'login' | 'register';
@@ -83,6 +87,18 @@ function isPdfFile(file: File): boolean {
   return !(file.type && file.type !== 'application/pdf');
 }
 
+function redirectAfterLogin(token: string, redirectToAlerts = false): void {
+  setCandidateToken(token);
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (next && next.startsWith('/') && !next.startsWith('//')) {
+    window.location.assign(next);
+  } else if (redirectToAlerts) {
+    window.location.assign('/perfil?tab=alertas');
+  } else {
+    window.location.reload();
+  }
+}
+
 function isPdfMagic(buffer: ArrayBuffer): boolean {
   const bytes = new Uint8Array(buffer);
   return (
@@ -107,6 +123,13 @@ export default function PerfilPage() {
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [showPasswordAuth, setShowPasswordAuth] = useState(false);
+  const [magicEmail, setMagicEmail] = useState('');
+  const [magicLoading, setMagicLoading] = useState(false);
+  const [magicMessage, setMagicMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const [phone, setPhone] = useState('');
   const [phoneLoading, setPhoneLoading] = useState(false);
@@ -187,6 +210,35 @@ export default function PerfilPage() {
     window.dispatchEvent(new PopStateEvent('popstate'));
   }
 
+  const handleGoogleCredential = useCallback(async (idToken: string) => {
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const result = await googleLoginCandidate({ idToken });
+      redirectAfterLogin(result.token, true);
+    } catch (err) {
+      setAuthError((err as Error).message);
+      setAuthLoading(false);
+    }
+  }, []);
+
+  async function handleMagicSubmit(e: FormEvent) {
+    e.preventDefault();
+    setMagicMessage(null);
+    setMagicLoading(true);
+    try {
+      const result = await requestCandidateMagicLink({ email: magicEmail });
+      setMagicMessage({ type: 'success', text: result.message });
+    } catch (err) {
+      setMagicMessage({
+        type: 'error',
+        text: (err as Error).message,
+      });
+    } finally {
+      setMagicLoading(false);
+    }
+  }
+
   async function handleAuthSubmit(e: FormEvent) {
     e.preventDefault();
     setAuthError(null);
@@ -201,8 +253,7 @@ export default function PerfilPage() {
               password: authPassword,
               ...getAttribution(),
             });
-      setCandidateToken(result.token);
-      window.location.reload();
+      redirectAfterLogin(result.token);
     } catch (err) {
       setAuthError((err as Error).message);
     } finally {
@@ -218,6 +269,8 @@ export default function PerfilPage() {
     setAuthPassword('');
     setAuthName('');
     setAuthError(null);
+    setMagicEmail('');
+    setMagicMessage(null);
   }
 
   async function handleSavePhone() {
@@ -440,158 +493,243 @@ export default function PerfilPage() {
 
         {!profile || !token ? (
           <div className="bg-white border border-tiza rounded-xl p-8">
-            <div className="text-center mb-8">
+            <div className="text-center mb-6">
               <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-azul/10 mb-4">
                 <User className="w-7 h-7 text-azul" />
               </div>
               <h2 className="text-xl font-display font-bold text-azul">
-                {mode === 'login'
-                  ? 'Inicia sesión en tu cuenta'
-                  : 'Crea tu perfil'}
+                Inicia sesión o crea tu perfil
               </h2>
               <p className="text-sm text-piedra mt-1">
-                Crea tu perfil para encontrar ofertas que calcen contigo.
+                Crea tu perfil para encontrar ofertas que calcen contigo y
+                recibir alertas.
               </p>
             </div>
 
-            <div className="flex rounded-lg bg-tiza/40 p-1 mb-6 w-fit mx-auto">
-              {(['login', 'register'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    setMode(m);
-                    setAuthError(null);
-                  }}
-                  className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                    mode === m
-                      ? 'bg-white text-azul shadow-sm'
-                      : 'text-piedra hover:text-azul'
-                  }`}
-                >
-                  {m === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}
-                </button>
-              ))}
+            {authError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-2.5 mb-5">
+                {authError}
+              </div>
+            )}
+
+            {/* 1. Acceso principal con Google */}
+            <GoogleSignInButton
+              onCredential={handleGoogleCredential}
+              disabled={authLoading}
+            />
+            {authLoading && (
+              <p className="flex items-center justify-center gap-2 text-sm text-piedra mt-3">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Iniciando sesión…
+              </p>
+            )}
+
+            <div className="flex items-center gap-3 my-6">
+              <span className="h-px flex-1 bg-tiza" />
+              <span className="text-xs text-piedra">o</span>
+              <span className="h-px flex-1 bg-tiza" />
             </div>
 
-            <form onSubmit={handleAuthSubmit} className="space-y-5">
-              {authError && (
-                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-2.5">
-                  {authError}
-                </div>
-              )}
-
-              {mode === 'register' && (
-                <div>
-                  <label
-                    htmlFor="auth-name"
-                    className="block text-sm font-medium text-azul mb-1"
-                  >
-                    Nombre completo
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    required
-                    value={authName}
-                    onChange={(e) => setAuthName(e.target.value)}
-                    className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
-                    placeholder="Ej: María Fernanda Rojas"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="auth-email"
-                  className="block text-sm font-medium text-azul mb-1"
-                >
-                  Correo electrónico
-                </label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
-                  placeholder="tu@correo.cl"
-                />
-                {mode === 'register' && (
-                  <p className="text-xs text-piedra mt-1">
-                    Lo usaremos solo para iniciar sesión y, si activas una
-                    alerta, enviarte nuevas ofertas.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="auth-password"
-                  className="block text-sm font-medium text-azul mb-1"
-                >
-                  Contraseña
-                </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  minLength={mode === 'register' ? 8 : undefined}
-                  autoComplete={
-                    mode === 'login' ? 'current-password' : 'new-password'
-                  }
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
-                  placeholder="••••••••"
-                />
-                {mode === 'register' && (
-                  <p className="text-xs text-piedra mt-1">
-                    Mínimo 8 caracteres, con letras y números.
-                  </p>
-                )}
-                {mode === 'login' && (
-                  <div className="flex justify-end mt-1">
-                    <Link
-                      href="/recuperar"
-                      className="text-xs font-medium text-azul hover:text-marino underline underline-offset-2 transition-colors"
-                    >
-                      ¿Olvidaste tu contraseña?
-                    </Link>
-                  </div>
-                )}
-              </div>
-
+            {/* 2. Acceso con enlace mágico por correo */}
+            <form onSubmit={handleMagicSubmit} className="space-y-3">
+              <label
+                htmlFor="magic-email"
+                className="block text-sm font-medium text-azul"
+              >
+                Recibir enlace en mi correo
+              </label>
+              <input
+                id="magic-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={magicEmail}
+                onChange={(e) => setMagicEmail(e.target.value)}
+                className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
+                placeholder="tu@correo.cl"
+              />
               <button
                 type="submit"
-                disabled={!hydrated || authLoading}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-azul rounded-lg hover:bg-azul/90 transition-colors disabled:opacity-60"
+                disabled={!hydrated || magicLoading}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-marino rounded-lg hover:bg-azul transition-colors disabled:opacity-60"
               >
-                {authLoading ? (
+                {magicLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Procesando…
+                    Enviando enlace…
                   </>
-                ) : !hydrated ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Cargando…
-                  </>
-                ) : mode === 'login' ? (
-                  'Ingresar'
                 ) : (
-                  'Crear mi perfil'
+                  'Envíame un enlace de acceso'
                 )}
               </button>
-
-              {mode === 'register' && (
-                <p className="text-xs text-piedra mt-3 text-center">
-                  Tus datos se usan solo para autenticación, alertas y
-                  sugerencias de ofertas. No los compartimos con terceros.
+              <p className="text-xs text-piedra text-center">
+                Te enviaremos un enlace de un solo uso, válido por 15 minutos.
+              </p>
+              {magicMessage && (
+                <p
+                  className={`text-xs rounded-lg px-3 py-2 ${
+                    magicMessage.type === 'success'
+                      ? 'bg-green-50 text-green-700 border border-green-200'
+                      : 'bg-red-50 text-red-700 border border-red-200'
+                  }`}
+                >
+                  {magicMessage.text}
                 </p>
               )}
             </form>
+
+            {/* 3. Login / registro tradicional como opción secundaria */}
+            <div className="mt-6 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPasswordAuth((value) => !value);
+                  setAuthError(null);
+                }}
+                className="text-sm font-medium text-azul hover:text-marino underline underline-offset-2 transition-colors"
+              >
+                {showPasswordAuth
+                  ? 'Ocultar acceso con contraseña'
+                  : 'Usar correo y contraseña'}
+              </button>
+            </div>
+
+            {showPasswordAuth && (
+              <div className="mt-6 pt-6 border-t border-tiza">
+                <div className="flex rounded-lg bg-tiza/40 p-1 mb-6 w-fit mx-auto">
+                  {(['login', 'register'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setMode(m);
+                        setAuthError(null);
+                      }}
+                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                        mode === m
+                          ? 'bg-white text-azul shadow-sm'
+                          : 'text-piedra hover:text-azul'
+                      }`}
+                    >
+                      {m === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}
+                    </button>
+                  ))}
+                </div>
+
+                <form onSubmit={handleAuthSubmit} className="space-y-5">
+                  {mode === 'register' && (
+                    <div>
+                      <label
+                        htmlFor="auth-name"
+                        className="block text-sm font-medium text-azul mb-1"
+                      >
+                        Nombre completo
+                      </label>
+                      <input
+                        id="auth-name"
+                        type="text"
+                        required
+                        value={authName}
+                        onChange={(e) => setAuthName(e.target.value)}
+                        className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
+                        placeholder="Ej: María Fernanda Rojas"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="auth-email"
+                      className="block text-sm font-medium text-azul mb-1"
+                    >
+                      Correo electrónico
+                    </label>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={authEmail}
+                      onChange={(e) => setAuthEmail(e.target.value)}
+                      className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
+                      placeholder="tu@correo.cl"
+                    />
+                    {mode === 'register' && (
+                      <p className="text-xs text-piedra mt-1">
+                        Lo usaremos solo para iniciar sesión y, si activas una
+                        alerta, enviarte nuevas ofertas.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-sm font-medium text-azul mb-1"
+                    >
+                      Contraseña
+                    </label>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      required
+                      minLength={mode === 'register' ? 8 : undefined}
+                      autoComplete={
+                        mode === 'login' ? 'current-password' : 'new-password'
+                      }
+                      value={authPassword}
+                      onChange={(e) => setAuthPassword(e.target.value)}
+                      className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
+                      placeholder="••••••••"
+                    />
+                    {mode === 'register' && (
+                      <p className="text-xs text-piedra mt-1">
+                        Mínimo 8 caracteres, con letras y números.
+                      </p>
+                    )}
+                    {mode === 'login' && (
+                      <div className="flex justify-end mt-1">
+                        <Link
+                          href="/recuperar"
+                          className="text-xs font-medium text-azul hover:text-marino underline underline-offset-2 transition-colors"
+                        >
+                          ¿Olvidaste tu contraseña?
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!hydrated || authLoading}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-azul rounded-lg hover:bg-azul/90 transition-colors disabled:opacity-60"
+                  >
+                    {authLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Procesando…
+                      </>
+                    ) : !hydrated ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Cargando…
+                      </>
+                    ) : mode === 'login' ? (
+                      'Ingresar'
+                    ) : (
+                      'Crear mi perfil'
+                    )}
+                  </button>
+
+                  {mode === 'register' && (
+                    <p className="text-xs text-piedra mt-3 text-center">
+                      Tus datos se usan solo para autenticación, alertas y
+                      sugerencias de ofertas. No los compartimos con terceros.
+                    </p>
+                  )}
+                </form>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-6">
@@ -667,10 +805,17 @@ export default function PerfilPage() {
                       <h2 className="text-xl font-display font-bold text-azul truncate">
                         {profile.name}
                       </h2>
-                      <p className="text-sm text-piedra flex items-center gap-1.5 mt-0.5">
-                        <Mail className="w-3.5 h-3.5" />
-                        {profile.email}
-                      </p>
+                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                        <p className="text-sm text-piedra flex items-center gap-1.5">
+                          <Mail className="w-3.5 h-3.5" />
+                          {profile.email}
+                        </p>
+                        {profile.authProvider === 'google' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-azul bg-azul/10 rounded-full">
+                            Google
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -1003,93 +1148,127 @@ export default function PerfilPage() {
                 <div className="bg-white border border-tiza rounded-xl p-8">
                   <h3 className="text-lg font-display font-bold text-azul mb-4 flex items-center gap-2">
                     <KeyRound className="w-5 h-5 text-piedra" />
-                    Cambiar contraseña
+                    {profile.authProvider === 'google' || profile.authProvider === 'magic_link'
+                      ? 'Seguridad y contraseña'
+                      : 'Cambiar contraseña'}
                   </h3>
-                  <form onSubmit={handleChangePassword} className="space-y-4">
-                    <div>
-                      <label
-                        htmlFor="pw-current"
-                        className="block text-sm font-medium text-azul mb-1"
-                      >
-                        Contraseña actual
-                      </label>
-                      <input
-                        id="pw-current"
-                        type="password"
-                        autoComplete="current-password"
-                        value={pwCurrent}
-                        onChange={(e) => setPwCurrent(e.target.value)}
-                        required
-                        className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
-                        placeholder="••••••••"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label
-                          htmlFor="pw-new"
-                          className="block text-sm font-medium text-azul mb-1"
-                        >
-                          Nueva contraseña
-                        </label>
-                        <input
-                          id="pw-new"
-                          type="password"
-                          autoComplete="new-password"
-                          value={pwNew}
-                          onChange={(e) => setPwNew(e.target.value)}
-                          required
-                          minLength={8}
-                          maxLength={100}
-                          className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
-                          placeholder="••••••••"
-                        />
+                  {profile.authProvider === 'google' ? (
+                    <div className="bg-arena/70 border border-tiza rounded-xl p-5 flex items-start gap-3.5">
+                      <div className="p-2 rounded-lg bg-azul/10 text-azul shrink-0 mt-0.5">
+                        <ShieldCheck className="w-5 h-5" />
                       </div>
                       <div>
-                        <label
-                          htmlFor="pw-confirm"
-                          className="block text-sm font-medium text-azul mb-1"
-                        >
-                          Repetir nueva contraseña
-                        </label>
-                        <input
-                          id="pw-confirm"
-                          type="password"
-                          autoComplete="new-password"
-                          value={pwConfirm}
-                          onChange={(e) => setPwConfirm(e.target.value)}
-                          required
-                          minLength={8}
-                          maxLength={100}
-                          className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
-                          placeholder="••••••••"
-                        />
+                        <h4 className="text-sm font-semibold text-azul">
+                          Cuenta autenticada con Google
+                        </h4>
+                        <p className="text-sm text-piedra mt-1 leading-relaxed">
+                          Tu cuenta fue creada mediante la autenticación de Google, por lo que no tiene una contraseña asociada en EduScout ni es posible cambiarla desde aquí. La seguridad y el acceso a tu cuenta se gestionan directamente a través de Google.
+                        </p>
                       </div>
                     </div>
-                    <p className="text-xs text-piedra mt-1">
-                      Mínimo 8 caracteres, con letras y números.
-                    </p>
-                    <button
-                      type="submit"
-                      disabled={pwLoading}
-                      className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-azul rounded-lg hover:bg-azul/90 transition-colors disabled:opacity-60"
-                    >
-                      {pwLoading && (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : profile.authProvider === 'magic_link' ? (
+                    <div className="bg-arena/70 border border-tiza rounded-xl p-5 flex items-start gap-3.5">
+                      <div className="p-2 rounded-lg bg-azul/10 text-azul shrink-0 mt-0.5">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-semibold text-azul">
+                          Acceso con enlace por correo
+                        </h4>
+                        <p className="text-sm text-piedra mt-1 leading-relaxed">
+                          Tu cuenta ingresa mediante enlaces enviados a tu correo electrónico, por lo que no utiliza una contraseña en EduScout.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <form onSubmit={handleChangePassword} className="space-y-4">
+                        <div>
+                          <label
+                            htmlFor="pw-current"
+                            className="block text-sm font-medium text-azul mb-1"
+                          >
+                            Contraseña actual
+                          </label>
+                          <input
+                            id="pw-current"
+                            type="password"
+                            autoComplete="current-password"
+                            value={pwCurrent}
+                            onChange={(e) => setPwCurrent(e.target.value)}
+                            required
+                            className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
+                            placeholder="••••••••"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label
+                              htmlFor="pw-new"
+                              className="block text-sm font-medium text-azul mb-1"
+                            >
+                              Nueva contraseña
+                            </label>
+                            <input
+                              id="pw-new"
+                              type="password"
+                              autoComplete="new-password"
+                              value={pwNew}
+                              onChange={(e) => setPwNew(e.target.value)}
+                              required
+                              minLength={8}
+                              maxLength={100}
+                              className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
+                              placeholder="••••••••"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="pw-confirm"
+                              className="block text-sm font-medium text-azul mb-1"
+                            >
+                              Repetir nueva contraseña
+                            </label>
+                            <input
+                              id="pw-confirm"
+                              type="password"
+                              autoComplete="new-password"
+                              value={pwConfirm}
+                              onChange={(e) => setPwConfirm(e.target.value)}
+                              required
+                              minLength={8}
+                              maxLength={100}
+                              className="w-full px-3 py-2 border border-tiza rounded-lg text-sm text-azul focus:outline-none focus:ring-2 focus:ring-dorado/50 focus:border-dorado transition-colors"
+                              placeholder="••••••••"
+                            />
+                          </div>
+                        </div>
+                        <p className="text-xs text-piedra mt-1">
+                          Mínimo 8 caracteres, con letras y números.
+                        </p>
+                        <button
+                          type="submit"
+                          disabled={pwLoading}
+                          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-azul rounded-lg hover:bg-azul/90 transition-colors disabled:opacity-60"
+                        >
+                          {pwLoading && (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          )}
+                          Cambiar contraseña
+                        </button>
+                      </form>
+                      {pwMessage && (
+                        <p
+                          className={`text-sm mt-3 ${
+                            pwMessage.type === 'error'
+                              ? 'text-red-700'
+                              : 'text-green-700'
+                          }`}
+                        >
+                          {pwMessage.text}
+                        </p>
                       )}
-                      Cambiar contraseña
-                    </button>
-                  </form>
-                  {pwMessage && (
-                    <p
-                      className={`text-sm mt-3 ${
-                        pwMessage.type === 'error'
-                          ? 'text-red-700'
-                          : 'text-green-700'
-                      }`}
-                    >
-                      {pwMessage.text}
-                    </p>
+                    </>
                   )}
                 </div>
 

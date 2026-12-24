@@ -1,6 +1,6 @@
 import { getJob, type Job } from '@/lib/api';
 import { notFound, redirect } from 'next/navigation';
-import { MapPin, Clock, Calendar, ExternalLink } from 'lucide-react';
+import { MapPin, Clock, Calendar, ExternalLink, Bell } from 'lucide-react';
 import Link from 'next/link';
 import SourceLogo from '@/components/SourceLogo';
 import SaveButton from '@/components/SaveButton';
@@ -367,6 +367,28 @@ export default async function OfertaDetailPage({ params, searchParams }: Props) 
                 variant="label"
               />
             </div>
+          </div>
+
+          <div className="mt-6 bg-white border border-tiza rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-dorado/10 text-dorado shrink-0 mt-0.5">
+                <Bell className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-azul">
+                  ¿Buscas ofertas que calcen con tu perfil?
+                </p>
+                <p className="text-xs text-piedra mt-0.5">
+                  Regístrate gratis para recibir notificaciones por correo o Telegram apenas se publiquen vacantes similares.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/perfil?tab=alertas"
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-white bg-azul hover:bg-marino px-4 py-2.5 rounded-lg transition-colors shrink-0 w-full sm:w-auto"
+            >
+              Crear perfil y activar alertas
+            </Link>
           </div>
         </div>
       </div>

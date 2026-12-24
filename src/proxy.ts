@@ -14,11 +14,14 @@ function buildCsp(nonce: string): string {
   const isDev = process.env.NODE_ENV === 'development';
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
-    "style-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://accounts.google.com https://accounts.gstatic.com${isDev ? " 'unsafe-eval'" : ''}`,
+    // Google Identity Services inyecta su hoja de estilos para el botón.
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com",
     "img-src 'self' data: https:",
     "font-src 'self'",
     `connect-src 'self'${isDev ? ' ws: wss:' : ''}`,
+    // Google Identity Services renderiza el botón dentro de un iframe propio.
+    "frame-src 'self' https://accounts.google.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

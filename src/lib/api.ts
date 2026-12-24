@@ -337,6 +337,8 @@ export interface CandidateProfile {
   emailVerified: boolean;
   emailSuppressed?: boolean;
   digestFrequency: 'instant' | 'weekly';
+  authProvider?: 'local' | 'google' | 'magic_link';
+  hasPassword?: boolean;
   cv: CandidateCv;
   notifications: CandidateNotifications;
   createdAt: string;
@@ -447,6 +449,39 @@ export function loginCandidate(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
+}
+
+export function googleLoginCandidate(data: {
+  idToken: string;
+}): Promise<CandidateAuthResponse> {
+  return candidateRequest<CandidateAuthResponse>('/api/auth/google', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+}
+
+export function requestCandidateMagicLink(data: {
+  email: string;
+}): Promise<{ message: string }> {
+  return candidateRequest<{ message: string }>('/api/auth/magic-link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+}
+
+export function verifyCandidateMagicLink(data: {
+  token: string;
+}): Promise<CandidateAuthResponse> {
+  return candidateRequest<CandidateAuthResponse>(
+    '/api/auth/magic-link/verify',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    },
+  );
 }
 
 export function getCandidateMe(token: string): Promise<CandidateProfile> {
